@@ -396,6 +396,16 @@ canvas {
   letter-spacing: 1px;
 }
 
+.local-tag.cloud {
+  background: var(--accent-green);
+  color: #0b0e17;
+}
+
+.local-tag.offline {
+  background: var(--accent-red);
+  color: #fff;
+}
+
 .lb-subtitle {
   font-size: 11px;
   color: var(--text-muted);

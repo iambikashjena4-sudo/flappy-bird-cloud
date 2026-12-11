@@ -15,23 +15,28 @@ A retro arcade Flappy Bird-style browser game built with HTML5 Canvas, CSS, and 
   - **Silver**: 25+
   - **Gold**: 50+
   - **Platinum**: 80+
-- **Nickname & Local Leaderboard**: Saves your callsign, personal best, mute preference, and top 10 local scores in `localStorage`.
+- **Nickname & Global Cloud Leaderboard**: Uses Firebase Anonymous Authentication and Cloud Firestore to share the top 10 global scores in real time, while retaining local `localStorage` fallback for nickname, personal best, and mute preference.
 
 ## Architecture
 
-- `public/index.html` — Game cabinet layout, HUD, overlays (nickname entry, start, game over), and the **LOCAL** leaderboard panel.
+- `public/index.html` — Game cabinet layout, HUD, overlays (nickname entry, start, game over), and the global **CLOUD / OFFLINE** leaderboard panel.
 - `public/style.css` — Retro arcade styling and responsive layout.
-- `public/game.js` — Game loop, physics, collision detection, `SoundEngine` (Web Audio API), and `StorageService` (`localStorage` adapter).
+- `public/game.js` — Game loop, physics, collision detection, `SoundEngine` (Web Audio API), `StorageService` (`localStorage` adapter), and `CloudService` (Firebase Anonymous Auth + Cloud Firestore).
+- `firestore.rules` — Security rules enforcing authenticated reads, per-UID writes, strict field/type validation, monotonic score updates, server timestamp validation, and no deletions.
 
-## Local Storage Implementation
+## Cloud & Local Storage Implementation
 
-All persistence is currently handled locally in the browser via `StorageService` in `public/game.js`:
-- `flappy_arcade_nickname`: Player callsign
-- `flappy_arcade_best_score`: Personal best score
-- `flappy_arcade_local_leaderboard`: Top 10 local scores
-- `flappy_arcade_muted`: Sound effects mute state
+- **Firebase Anonymous Authentication**: Assigns each player a persistent `uid` without requiring a sign-in form.
+- **Cloud Firestore (`leaderboard` collection)**:
+  - Document ID: authenticated user's `uid`
+  - Fields: `playerName`, `bestScore`, `updatedAt` (server timestamp)
+  - Real-time updates via `onSnapshot` (`orderBy("bestScore", "desc")`, `limit(10)`)
+  - Transactional writes via `runTransaction` so a lower score can never overwrite a higher personal best.
+- **Offline Fallback**: If Firebase is unreachable, the status badge displays `OFFLINE` and local gameplay continues uninterrupted using `localStorage`.
 
-`StorageService` is isolated so a cloud backend (such as Firebase) can be integrated later without rewriting the game loop.
+## Live Website
+
+Play online: **https://flappy-bird-cloud-283e5.web.app**
 
 ## Running Locally
 
@@ -42,3 +47,9 @@ npx serve public -l 8080
 ```
 
 Then open `http://localhost:8080` in your browser.
+
+## Deploying to Firebase Hosting
+
+```bash
+firebase deploy --only hosting --project flappy-bird-cloud-283e5
+```

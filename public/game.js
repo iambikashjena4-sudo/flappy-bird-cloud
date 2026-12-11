@@ -1,10 +1,32 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
+import {
+  getFirestore,
+  collection,
+  doc,
+  query,
+  orderBy,
+  limit,
+  onSnapshot,
+  runTransaction,
+  serverTimestamp,
+} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCusY_3NoZC82q6QD9pz5tl-BLmIfjRtig",
+  authDomain: "flappy-bird-cloud-283e5.firebaseapp.com",
+  projectId: "flappy-bird-cloud-283e5",
+  storageBucket: "flappy-bird-cloud-283e5.firebasestorage.app",
+  messagingSenderId: "237780455481",
+  appId: "1:237780455481:web:9a099423d365d9a5957de8",
+};
+
 (() => {
   "use strict";
 
   const STORAGE_KEYS = {
     NICKNAME: "flappy_arcade_nickname",
     BEST_SCORE: "flappy_arcade_best_score",
-    LEADERBOARD: "flappy_arcade_local_leaderboard",
     MUTED: "flappy_arcade_muted",
   };
 
@@ -40,34 +62,94 @@
     setMuted(muted) {
       localStorage.setItem(STORAGE_KEYS.MUTED, String(Boolean(muted)));
     },
-    getLeaderboard() {
+  };
+
+  /**
+   * Cloud persistence layer (Firebase Anonymous Auth + Cloud Firestore).
+   */
+  const CloudService = {
+    app: null,
+    auth: null,
+    db: null,
+    uid: null,
+    online: false,
+    unsubscribe: null,
+
+    init(onStatusChange, onLeaderboardUpdate) {
       try {
-        const raw = localStorage.getItem(STORAGE_KEYS.LEADERBOARD);
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed : [];
+        this.app = initializeApp(firebaseConfig);
+        this.auth = getAuth(this.app);
+        this.db = getFirestore(this.app);
+
+        onAuthStateChanged(this.auth, (user) => {
+          if (user) {
+            this.uid = user.uid;
+            this.subscribeLeaderboard(onStatusChange, onLeaderboardUpdate);
+          } else {
+            this.uid = null;
+            this.online = false;
+            onStatusChange(false);
+          }
+        });
+
+        signInAnonymously(this.auth).catch(() => {
+          this.online = false;
+          onStatusChange(false);
+        });
       } catch {
-        return [];
+        this.online = false;
+        onStatusChange(false);
       }
     },
-    saveScoreToLeaderboard(name, score) {
-      if (score <= 0) return this.getLeaderboard();
-      const board = this.getLeaderboard();
-      const existing = board.find((entry) => entry.name === name);
-      if (existing) {
-        if (score > existing.score) {
-          existing.score = score;
-          existing.updatedAt = Date.now();
+
+    subscribeLeaderboard(onStatusChange, onLeaderboardUpdate) {
+      if (this.unsubscribe) {
+        this.unsubscribe();
+      }
+      const q = query(
+        collection(this.db, "leaderboard"),
+        orderBy("bestScore", "desc"),
+        limit(10)
+      );
+      this.unsubscribe = onSnapshot(
+        q,
+        (snapshot) => {
+          this.online = true;
+          onStatusChange(true);
+          const entries = [];
+          snapshot.forEach((docSnap) => {
+            entries.push({ id: docSnap.id, ...docSnap.data() });
+          });
+          onLeaderboardUpdate(entries);
+        },
+        () => {
+          this.online = false;
+          onStatusChange(false);
         }
-      } else {
-        board.push({ name, score, updatedAt: Date.now() });
-      }
-      board.sort((a, b) => b.score - a.score || a.updatedAt - b.updatedAt);
-      const trimmed = board.slice(0, 10);
-      localStorage.setItem(STORAGE_KEYS.LEADERBOARD, JSON.stringify(trimmed));
-      return trimmed;
+      );
     },
-    clearLeaderboard() {
-      localStorage.removeItem(STORAGE_KEYS.LEADERBOARD);
+
+    async submitBestScore(playerName, score) {
+      if (!this.db || !this.uid || score <= 0) return;
+      const docRef = doc(this.db, "leaderboard", this.uid);
+      try {
+        await runTransaction(this.db, async (transaction) => {
+          const snap = await transaction.get(docRef);
+          if (snap.exists()) {
+            const currentBest = snap.data().bestScore || 0;
+            if (score <= currentBest) {
+              return;
+            }
+          }
+          transaction.set(docRef, {
+            playerName: playerName.slice(0, 12),
+            bestScore: score,
+            updatedAt: serverTimestamp(),
+          });
+        });
+      } catch {
+        // Retain local gameplay if offline or transaction fails
+      }
     },
   };
 
@@ -163,7 +245,7 @@
   const restartBtn = document.getElementById("restartBtn");
 
   const leaderboardList = document.getElementById("leaderboardList");
-  const clearLbBtn = document.getElementById("clearLbBtn");
+  const connectionStatus = document.getElementById("connectionStatus");
 
   // Game Constants
   const WIDTH = canvas.width;
@@ -224,22 +306,29 @@
     updateMuteUI();
   }
 
-  function renderLeaderboard() {
-    const board = StorageService.getLeaderboard();
+  function setConnectionStatus(isCloud) {
+    connectionStatus.textContent = isCloud ? "CLOUD" : "OFFLINE";
+    connectionStatus.classList.toggle("cloud", isCloud);
+    connectionStatus.classList.toggle("offline", !isCloud);
+  }
+
+  function renderLeaderboard(entries = []) {
     leaderboardList.innerHTML = "";
 
-    if (board.length === 0) {
+    if (entries.length === 0) {
       const empty = document.createElement("li");
       empty.className = "lb-empty";
-      empty.textContent = "NO LOCAL SCORES YET. FLY TO SET A RECORD!";
+      empty.textContent = CloudService.online
+        ? "NO GLOBAL SCORES YET. FLY TO SET A RECORD!"
+        : "CONNECTING TO CLOUD LEADERBOARD...";
       leaderboardList.appendChild(empty);
       return;
     }
 
-    board.forEach((entry, index) => {
+    entries.forEach((entry, index) => {
       const li = document.createElement("li");
       li.className = "lb-item";
-      if (entry.name === game.nickname) {
+      if (CloudService.uid && entry.id === CloudService.uid) {
         li.classList.add("current-player");
       }
 
@@ -248,11 +337,11 @@
       rank.className = "lb-rank";
       rank.textContent = `#${index + 1}`;
       left.appendChild(rank);
-      left.appendChild(document.createTextNode(entry.name));
+      left.appendChild(document.createTextNode(entry.playerName || "PLAYER"));
 
       const right = document.createElement("span");
       right.className = "lb-score";
-      right.textContent = String(entry.score);
+      right.textContent = String(entry.bestScore ?? 0);
 
       li.appendChild(left);
       li.appendChild(right);
@@ -347,11 +436,9 @@
     if (isNewBest) {
       game.personalBest = game.score;
       StorageService.setPersonalBest(game.personalBest);
+      CloudService.submitBestScore(game.nickname, game.personalBest);
       setTimeout(() => sound.newBest(), 180);
     }
-
-    StorageService.saveScoreToLeaderboard(game.nickname, game.score);
-    renderLeaderboard();
 
     finalScoreEl.textContent = String(game.score);
     finalBestEl.textContent = String(game.personalBest);
@@ -597,7 +684,6 @@
     const cleaned = nicknameInput.value.trim().toUpperCase().slice(0, 12) || "PLAYER 1";
     game.nickname = cleaned;
     StorageService.setNickname(cleaned);
-    renderLeaderboard();
     showStartScreen();
   });
 
@@ -610,11 +696,6 @@
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
   muteBtn.addEventListener("click", toggleMute);
-
-  clearLbBtn.addEventListener("click", () => {
-    StorageService.clearLeaderboard();
-    renderLeaderboard();
-  });
 
   canvas.addEventListener("pointerdown", (e) => {
     e.preventDefault();
@@ -648,6 +729,7 @@
   // Initialize
   updateMuteUI();
   renderLeaderboard();
+  CloudService.init(setConnectionStatus, renderLeaderboard);
   if (game.nickname) {
     showStartScreen();
   } else {

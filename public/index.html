@@ -100,21 +100,18 @@
         </div>
       </section>
 
-      <!-- Local Leaderboard Panel -->
+      <!-- Global Cloud Leaderboard Panel -->
       <aside class="leaderboard-panel">
         <div class="lb-header">
           <h2>LEADERBOARD</h2>
-          <span class="local-tag" title="Stored locally in this browser">LOCAL</span>
+          <span id="connectionStatus" class="local-tag offline" title="Firebase connection status">OFFLINE</span>
         </div>
-        <p class="lb-subtitle">TOP SCORES ON THIS DEVICE</p>
+        <p class="lb-subtitle">TOP 10 GLOBAL PLAYERS</p>
         <ol id="leaderboardList" class="lb-list"></ol>
-        <div class="lb-footer">
-          <button id="clearLbBtn" class="arcade-btn small secondary" type="button">RESET LOCAL</button>
-        </div>
       </aside>
     </main>
   </div>
 
-  <script src="game.js"></script>
+  <script type="module" src="game.js"></script>
 </body>
 </html>
