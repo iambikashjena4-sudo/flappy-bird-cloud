@@ -50,6 +50,21 @@ Then open `http://localhost:8080` in your browser.
 
 ## Deploying to Firebase Hosting
 
+Manual deploy:
+
 ```bash
 firebase deploy --only hosting --project flappy-bird-cloud-283e5
 ```
+
+## CI/CD with GitHub Actions
+
+The workflow in `.github/workflows/firebase-hosting.yml` runs automatically on every push to `main` (or manually via **Actions > Deploy to Firebase Hosting > Run workflow**):
+
+1. Checks out the repository and sets up Node.js 22.
+2. Validates that `public/index.html`, `public/style.css`, `public/game.js`, `firebase.json`, and `firestore.rules` exist, and runs `node --check public/game.js`.
+3. Deploys `public/` to Firebase Hosting (`flappy-bird-cloud-283e5`, `live` channel) using `FirebaseExtended/action-hosting-deploy@v0` and the `FIREBASE_SERVICE_ACCOUNT_FLAPPY_BIRD_CLOUD_283E5` repository secret.
+
+### Release History & Rollback
+
+- **View Release History**: Open [Firebase Console Hosting](https://console.firebase.google.com/project/flappy-bird-cloud-283e5/hosting/sites) and select the `flappy-bird-cloud-283e5` site to see all deployed versions and timestamps.
+- **Roll Back**: In Firebase Console Hosting, click the three-dot menu (`⋮`) next to any previous release and choose **Rollback**. Alternatively, check out the desired Git commit locally and run `firebase deploy --only hosting --project flappy-bird-cloud-283e5`.
