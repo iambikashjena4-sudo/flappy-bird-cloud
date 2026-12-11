@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FLAPPY ARCADE</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="arcade-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-badge">ARCADE</span>
+        <h1>FLAPPY BIRD</h1>
+      </div>
+      <div class="hud-actions">
+        <button id="muteBtn" class="arcade-btn small" type="button" aria-label="Toggle sound">
+          SFX: ON
+        </button>
+        <button id="changeNameBtn" class="arcade-btn small secondary" type="button">
+          PLAYER
+        </button>
+      </div>
+    </header>
+
+    <main class="main-layout">
+      <section class="stage-wrap">
+        <div class="cabinet-frame">
+          <canvas id="gameCanvas" width="400" height="600"></canvas>
+
+          <!-- Live Score HUD -->
+          <div id="hudScore" class="hud-score hidden">0</div>
+          <div id="hudSpeed" class="hud-speed hidden">SPD 1.0x</div>
+
+          <!-- Nickname Entry Screen -->
+          <div id="nicknameOverlay" class="overlay">
+            <div class="panel">
+              <div class="pixel-title">INSERT COIN</div>
+              <p class="subtitle">ENTER YOUR ARCADE CALLSIGN</p>
+              <form id="nicknameForm" class="nickname-form">
+                <input
+                  id="nicknameInput"
+                  type="text"
+                  maxlength="12"
+                  placeholder="PLAYER 1"
+                  autocomplete="off"
+                  required
+                />
+                <button type="submit" class="arcade-btn primary">CONTINUE</button>
+              </form>
+              <p class="hint">SAVED LOCALLY IN YOUR BROWSER</p>
+            </div>
+          </div>
+
+          <!-- Start Screen -->
+          <div id="startOverlay" class="overlay hidden">
+            <div class="panel">
+              <div class="pixel-title">GET READY!</div>
+              <p class="player-greeting">PILOT: <span id="startPlayerName">PLAYER 1</span></p>
+              <div class="best-pill">PERSONAL BEST: <span id="startBestScore">0</span></div>
+              <div class="controls-box">
+                <div><strong>SPACE / UP / W</strong> &mdash; FLAP</div>
+                <div><strong>CLICK / TAP</strong> &mdash; FLAP</div>
+                <div><strong>M</strong> &mdash; MUTE SFX</div>
+              </div>
+              <button id="startBtn" class="arcade-btn primary" type="button">START GAME</button>
+            </div>
+          </div>
+
+          <!-- Game Over Screen -->
+          <div id="gameOverOverlay" class="overlay hidden">
+            <div class="panel">
+              <div class="pixel-title danger">GAME OVER</div>
+
+              <div class="score-card">
+                <div class="medal-slot">
+                  <div id="medalBadge" class="medal-badge none">--</div>
+                  <div id="medalLabel" class="medal-label">NO MEDAL</div>
+                </div>
+                <div class="score-stats">
+                  <div class="stat-row">
+                    <span>SCORE</span>
+                    <strong id="finalScore">0</strong>
+                  </div>
+                  <div class="stat-row">
+                    <span>BEST</span>
+                    <strong id="finalBest">0</strong>
+                  </div>
+                  <div id="newBestTag" class="new-best hidden">NEW RECORD!</div>
+                </div>
+              </div>
+
+              <div class="milestone-note" id="milestoneNote">NEXT MEDAL: BRONZE (10)</div>
+
+              <div class="gameover-actions">
+                <button id="restartBtn" class="arcade-btn primary" type="button">PLAY AGAIN</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Local Leaderboard Panel -->
+      <aside class="leaderboard-panel">
+        <div class="lb-header">
+          <h2>LEADERBOARD</h2>
+          <span class="local-tag" title="Stored locally in this browser">LOCAL</span>
+        </div>
+        <p class="lb-subtitle">TOP SCORES ON THIS DEVICE</p>
+        <ol id="leaderboardList" class="lb-list"></ol>
+        <div class="lb-footer">
+          <button id="clearLbBtn" class="arcade-btn small secondary" type="button">RESET LOCAL</button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
