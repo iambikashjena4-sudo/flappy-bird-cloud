@@ -28,6 +28,7 @@ const firebaseConfig = {
     NICKNAME: "flappy_arcade_nickname",
     BEST_SCORE: "flappy_arcade_best_score",
     MUTED: "flappy_arcade_muted",
+    THEME: "flappy_arcade_theme",
   };
 
   const MEDALS = [
@@ -61,6 +62,12 @@ const firebaseConfig = {
     },
     setMuted(muted) {
       localStorage.setItem(STORAGE_KEYS.MUTED, String(Boolean(muted)));
+    },
+    getTheme() {
+      return localStorage.getItem(STORAGE_KEYS.THEME) === "day" ? "day" : "night";
+    },
+    setTheme(theme) {
+      localStorage.setItem(STORAGE_KEYS.THEME, theme);
     },
   };
 
@@ -223,6 +230,7 @@ const firebaseConfig = {
 
   const hudScore = document.getElementById("hudScore");
   const hudSpeed = document.getElementById("hudSpeed");
+  const themeBtn = document.getElementById("themeBtn");
   const muteBtn = document.getElementById("muteBtn");
   const changeNameBtn = document.getElementById("changeNameBtn");
 
@@ -293,8 +301,25 @@ const firebaseConfig = {
       { x: 210, y: 150, w: 84, speed: 14 },
       { x: 340, y: 70, w: 56, speed: 22 },
     ],
+    stars: Array.from({ length: 24 }, (_, i) => ({
+      x: (i * 53 + 17) % 400,
+      y: (i * 37 + 23) % 420,
+      size: i % 3 === 0 ? 3 : 2,
+    })),
+    theme: StorageService.getTheme(),
     popups: [],
+    particles: [],
   };
+
+  function updateThemeUI() {
+    themeBtn.textContent = game.theme === "day" ? "DAY" : "NIGHT";
+  }
+
+  function toggleTheme() {
+    game.theme = game.theme === "day" ? "night" : "day";
+    StorageService.setTheme(game.theme);
+    updateThemeUI();
+  }
 
   function updateMuteUI() {
     muteBtn.textContent = sound.muted ? "SFX: OFF" : "SFX: ON";
@@ -328,6 +353,9 @@ const firebaseConfig = {
     entries.forEach((entry, index) => {
       const li = document.createElement("li");
       li.className = "lb-item";
+      if (index < 3) {
+        li.classList.add(`rank-${index + 1}`);
+      }
       if (CloudService.uid && entry.id === CloudService.uid) {
         li.classList.add("current-player");
       }
@@ -368,6 +396,7 @@ const firebaseConfig = {
     game.bird.rotation = 0;
     game.pipes = [];
     game.popups = [];
+    game.particles = [];
     hudScore.textContent = "0";
     hudSpeed.textContent = "SPD 1.0x";
   }
@@ -437,6 +466,7 @@ const firebaseConfig = {
       game.personalBest = game.score;
       StorageService.setPersonalBest(game.personalBest);
       CloudService.submitBestScore(game.nickname, game.personalBest);
+      spawnCelebrationParticles();
       setTimeout(() => sound.newBest(), 180);
     }
 
@@ -453,7 +483,35 @@ const firebaseConfig = {
     setOverlay(STATE.GAME_OVER);
   }
 
+  function spawnCelebrationParticles() {
+    const colors = ["#ffd166", "#06d6a0", "#4cc9f0", "#ef476f", "#ffffff"];
+    for (let i = 0; i < 42; i++) {
+      const angle = (Math.PI * 2 * i) / 42 + Math.random() * 0.2;
+      const speed = 90 + Math.random() * 210;
+      game.particles.push({
+        x: WIDTH / 2,
+        y: PLAYABLE_HEIGHT / 2 - 40,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 80,
+        size: 4 + Math.random() * 4,
+        color: colors[i % colors.length],
+        life: 1.4,
+      });
+    }
+  }
+
   function update(dt) {
+    // Celebration particles (animate even on Game Over)
+    for (let i = game.particles.length - 1; i >= 0; i--) {
+      const pt = game.particles[i];
+      pt.vy += 380 * dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) {
+        game.particles.splice(i, 1);
+      }
+    }
     // Clouds drift gently in all states
     for (const cloud of game.clouds) {
       cloud.x -= cloud.speed * dt;
@@ -548,13 +606,25 @@ const firebaseConfig = {
 
   function drawBackground() {
     const skyGrad = ctx.createLinearGradient(0, 0, 0, PLAYABLE_HEIGHT);
-    skyGrad.addColorStop(0, "#1d2b53");
-    skyGrad.addColorStop(1, "#29366f");
+    if (game.theme === "day") {
+      skyGrad.addColorStop(0, "#4cc9f0");
+      skyGrad.addColorStop(1, "#a8e6ff");
+    } else {
+      skyGrad.addColorStop(0, "#1d2b53");
+      skyGrad.addColorStop(1, "#29366f");
+    }
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, WIDTH, PLAYABLE_HEIGHT);
 
+    if (game.theme === "night") {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+      for (const star of game.stars) {
+        ctx.fillRect(star.x, star.y, star.size, star.size);
+      }
+    }
+
     // Retro pixel clouds
-    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+    ctx.fillStyle = game.theme === "day" ? "rgba(255, 255, 255, 0.72)" : "rgba(255, 255, 255, 0.12)";
     for (const cloud of game.clouds) {
       ctx.fillRect(Math.round(cloud.x), cloud.y, cloud.w, 18);
       ctx.fillRect(Math.round(cloud.x + 12), cloud.y - 10, cloud.w - 24, 10);
@@ -660,12 +730,22 @@ const firebaseConfig = {
     }
   }
 
+  function drawParticles() {
+    for (const pt of game.particles) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, pt.life));
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function render() {
     drawBackground();
     drawPipes();
     drawGround();
     drawBird();
     drawPopups();
+    drawParticles();
   }
 
   function loop(timestamp) {
@@ -696,6 +776,7 @@ const firebaseConfig = {
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
   muteBtn.addEventListener("click", toggleMute);
+  themeBtn.addEventListener("click", toggleTheme);
 
   canvas.addEventListener("pointerdown", (e) => {
     e.preventDefault();
@@ -728,6 +809,7 @@ const firebaseConfig = {
 
   // Initialize
   updateMuteUI();
+  updateThemeUI();
   renderLeaderboard();
   CloudService.init(setConnectionStatus, renderLeaderboard);
   if (game.nickname) {
